@@ -74,8 +74,18 @@ def main():
 
     with sync_playwright() as p:
         # headless Chromium hints glyph advances to whole pixels by default: uneven letter spacing
-        b = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none"])
-        page = b.new_page(viewport={"width": 1200, "height": 1000}, device_scale_factor=scale)
+        b = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none",
+                                    "--disable-background-networking"])
+        page = b.new_page(viewport={"width": 1200, "height": 1000}, device_scale_factor=scale,
+                          offline=True, service_workers="block")
+
+        def local_requests_only(route):
+            if route.request.url.startswith(("file://", "data:")):
+                route.continue_()
+            else:
+                route.abort("blockedbyclient")
+
+        page.route("**/*", local_requests_only)
         page.goto(src.as_uri())
         # .scroller clips a canvas wider than the viewport
         width = page.evaluate("document.querySelector('.canvas')?.offsetWidth ?? 0")

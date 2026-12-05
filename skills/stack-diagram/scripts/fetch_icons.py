@@ -2,7 +2,11 @@
 """Fetch brand logos with a fallback chain, unmodified, for diagram builds.
 
 Usage:
-  python3 fetch_icons.py OUTDIR spec [spec ...]
+  python3 fetch_icons.py [--offline] OUTDIR spec [spec ...]
+
+The cache defaults to ~/.cache/stack-diagram/icons (override STACK_DIAGRAM_CACHE).
+For a bare name, you can seed it with <name>.svg (or png, webp, jpg, jpeg)
+and an optional <name>_dark variant. --offline only reads local icons.
 
 Spec forms:
   name              -> slug == name          (e.g. hono)
@@ -51,7 +55,8 @@ Writes OUTDIR/<name>.<ext> and OUTDIR/manifest.json, plus OUTDIR/<name>_dark.<ex
 the source has a dark-theme variant (for group labels). Flags white/near-white fills
 (use a dark tile for those). Never modifies icon colors.
 """
-import base64, functools, http.client, io, json, pathlib, re, sys, urllib.request, urllib.error, urllib.parse, zipfile
+import argparse, base64, functools, hashlib, http.client, io, json, os, pathlib, re, sys, tempfile
+import urllib.request, urllib.parse, zipfile
 
 UA = {"User-Agent": "Mozilla/5.0 (stack-diagram-skill)"}
 NAME_RE = re.compile(r"[A-Za-z0-9_-]+")   # becomes a filename and an %%ICON_<name>%% token
@@ -518,72 +523,138 @@ def sources(slug):
         ("gilbarbara", f"https://cdn.jsdelivr.net/gh/gilbarbara/logos/logos/{slug}.svg", None),
     ]
 
+def cached_icon(cache, key, local_name):
+    if key.is_file():
+        entry, image, dark = json.loads(key.read_text())
+        return entry, base64.b64decode(image), base64.b64decode(dark) if dark else None
+
+    if local_name:
+        extensions = ("svg", "png", "webp", "jpg", "jpeg")
+        for ext in extensions:
+            path = cache / f"{local_name}.{ext}"
+            if not path.is_file():
+                continue
+            image = path.read_bytes()
+            entry = {"source": "local", "url": path.resolve().as_uri(), "file": path.name}
+            for dark_ext in extensions:
+                dark_path = cache / f"{local_name}_dark.{dark_ext}"
+                if dark_path.is_file():
+                    entry.update(dark_file=dark_path.name, dark_url=dark_path.resolve().as_uri())
+                    return entry, image, dark_path.read_bytes()
+            return entry, image, None
+    return None
+
+
+def download_icon(name, tries):
+    for src, url, dark_url in tries:
+        try:
+            image = read(url)
+        except OSError:
+            continue
+        ext = ext_of(image, url)
+        if not ext or len(image) < 50:  # 404 pages, empty bodies
+            continue
+        if src == "lucide":
+            # Concept icon, so tint it to the diagram's slate ink.
+            image = image.replace(b'stroke="currentColor"', b'stroke="#3d4660"')
+            image = image.replace(b'stroke-width="2"', b'stroke-width="1.7"')
+        entry = {"source": src, "url": url, "file": f"{name}.{ext}"}
+        if dark_url:
+            try:
+                dark = read(dark_url)
+            except OSError:
+                dark = b""
+            dark_ext = ext_of(dark, dark_url) if len(dark) >= 50 else None
+            if dark_ext:
+                entry.update(dark_file=f"{name}_dark.{dark_ext}", dark_url=dark_url)
+                return entry, image, dark
+        return entry, image, None
+    return None
+
+
+def save_icon(key, entry, image, dark):
+    key.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=key.parent, delete=False) as temp:
+        temporary_path = pathlib.Path(temp.name)
+        try:
+            json.dump([entry, base64.b64encode(image).decode(),
+                       base64.b64encode(dark).decode() if dark else None], temp)
+            temp.close()
+            temporary_path.replace(key)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+
 def main():
-    if len(sys.argv) < 3:
-        print(__doc__); sys.exit(1)
-    outdir = pathlib.Path(sys.argv[1]); outdir.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description="Fetch brand logos using a local cache.")
+    parser.add_argument("--offline", action="store_true", help="use cached icons only")
+    parser.add_argument("outdir", type=pathlib.Path)
+    parser.add_argument("spec", nargs="+")
+    args = parser.parse_args()
+    outdir = args.outdir
+    outdir.mkdir(parents=True, exist_ok=True)
+    cache = pathlib.Path(os.environ.get("STACK_DIAGRAM_CACHE") or "~/.cache/stack-diagram/icons").expanduser()
     mpath = outdir / "manifest.json"
     manifest = json.loads(mpath.read_text()) if mpath.exists() else {}   # merge across runs
-    failed = []
-    bad_names = False
-    for spec in sys.argv[2:]:
-        if "=" in spec:
-            name, url = spec.split("=", 1); tries = [("explicit", url, None)]
-        elif ":" in spec:
-            name, slug = spec.split(":", 1); tries = sources(slug)
-        else:
-            name = spec; tries = sources(name.lower().replace(" ", ""))
+    failed = False
+    for spec in args.spec:
+        explicit = "=" in spec
+        name, _, slug = spec.partition("=" if explicit else ":")
         if not NAME_RE.fullmatch(name):
             print(f"SKIP {name!r}: icon name must match [A-Za-z0-9_-]+ (it becomes a filename)")
-            bad_names = True; continue
-        got = None
-        for src, url, dark_url in tries:
+            failed = True
+            continue
+
+        bare = name == spec
+        if bare:
+            slug = name.lower()
+        # Include the source and output name so similarly named icons cannot collide.
+        key = cache / (hashlib.sha256(spec.encode()).hexdigest() + ".json")
+        icon = cached_icon(cache, key, name if bare else None)
+        if icon is None:
+            if args.offline:
+                print(f"FAIL {spec!r}: icon missing from local cache {cache} (--offline)",
+                      file=sys.stderr)
+                failed = True
+                continue
+            tries = [("explicit", slug, None)] if explicit else sources(slug)
+            icon = download_icon(name, tries)
+            if icon is None:
+                print(f"FAIL {name:<16} no source has it — try name:otherslug, or name=URL with the official "
+                      f"file (the project's repo root/docs/assets, or its site's /logo.svg, /favicon.svg)")
+                failed = True
+                continue
             try:
-                b = read(url)
-            except (urllib.error.URLError, urllib.error.HTTPError, OSError):
-                continue
-            ext = ext_of(b, url)
-            if not ext or len(b) < 50:      # 404 pages, empty bodies
-                continue
-            got = (src, url, dark_url, b, ext); break
-        if not got:
-            failed.append(name); continue
-        src, url, dark_url, b, ext = got
-        if src == "lucide":
-            # concept icon, not a brand logo — tinting it to the diagram's slate ink is fine
-            b = b.replace(b'stroke="currentColor"', b'stroke="#3d4660"')
-            b = b.replace(b'stroke-width="2"', b'stroke-width="1.7"')
-        # build.py embeds whichever <name>.* sorts first, so a re-fetch must not leave the old file
+                save_icon(key, *icon)
+            except OSError as exc:
+                print(f"WARNING: could not cache {name!r}: {exc}", file=sys.stderr)
+
+        entry, image, dark = icon
+        files = {entry["file"]: image}
+        if dark is not None:
+            files[entry["dark_file"]] = dark
+        # Remove stale variants, keeping current files so the cache can also be the output directory.
         for old in [*outdir.glob(f"{name}.*"), *outdir.glob(f"{name}_dark.*")]:
-            if old != mpath:
+            if old != mpath and old.name not in files:
                 old.unlink()
-        path = outdir / f"{name}.{ext}"
-        path.write_bytes(b)
-        entry = {"source": src, "url": url, "file": path.name, "bytes": len(b)}
-        if white_fill(b):
+        for filename, data in files.items():
+            (outdir / filename).write_bytes(data)
+
+        entry["bytes"] = len(image)
+        if white_fill(image):
             entry["white_fill"] = True
             entry["note"] = ("white fill detected — MAY be a false positive (an inner detail on a "
                              "colored logo). Inspect the SVG; only use a dark tile if the mark is "
                              "actually white overall. Never recolor.")
-        if dark_url:
-            try:
-                db = read(dark_url)
-            except (urllib.error.URLError, urllib.error.HTTPError, OSError):
-                db = b""
-            dext = ext_of(db, dark_url) if len(db) >= 50 else None
-            if dext:
-                dpath = outdir / f"{name}_dark.{dext}"
-                dpath.write_bytes(db); entry["dark_file"] = dpath.name; entry["dark_url"] = dark_url
         manifest[name] = entry
         flag = " [WHITE FILL -> dark tile]" if entry.get("white_fill") else ""
         if "dark_file" in entry:
             flag += f" +{entry['dark_file']} (dark-theme group label)"
-        print(f"OK   {name:<16} {src:<12} {len(b):>7}B .{ext}{flag}")
-    (outdir / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    for name in failed:
-        print(f"FAIL {name:<16} no source has it — try name:otherslug, or name=URL with the official "
-              f"file (the project's repo root/docs/assets, or its site's /logo.svg, /favicon.svg)")
-    sys.exit(1 if failed or bad_names else 0)
+        ext = pathlib.Path(entry["file"]).suffix
+        print(f"OK   {name:<16} {entry['source']:<12} {len(image):>7}B {ext}{flag}")
+    mpath.write_text(json.dumps(manifest, indent=2))
+    sys.exit(1 if failed else 0)
+
 
 if __name__ == "__main__":
     main()
