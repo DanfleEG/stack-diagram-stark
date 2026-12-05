@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en"><!-- set lang to the label language, e.g. "ja" for Japanese labels -->
+<html lang="en" data-theme="dark"><!-- set lang to the label language, e.g. "ja" for Japanese labels -->
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WdF6kxiMKYmEUJjZXwUnuU0pnp7UcSnQif1JQbE0gI8='; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title><!-- TITLE --></title>
 <style>
@@ -70,21 +70,26 @@
 .kicker, .node .role, .el, .legend, .foot { letter-spacing: 0.04em; }
 * { margin:0; padding:0; box-sizing:border-box; }
 html, body { overflow-x: clip; }
-body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); padding: var(--space-xl) var(--space-lg) var(--space-2xl); }
-.page { width: fit-content; max-width: 100%; margin: 0 auto; }
+body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); padding: clamp(16px, 3vh, 40px) clamp(12px, 2vw, 24px); }
+.page { width: var(--diagram-width, fit-content); max-width: 100%; margin: 0 auto; }
 
-.head { display:grid; grid-template-columns: 1fr auto; gap: var(--space-lg); align-items:end;
+.head { display:grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm) var(--space-lg); align-items:end;
   padding-bottom: var(--space-md); border-bottom: 1px solid var(--color-rule-2); margin-bottom: var(--space-lg); }
 .kicker { font-family: var(--font-mono); font-size: 11px;
   color: var(--color-accent); margin-bottom: var(--space-sm); }
 h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 4vw, 30px);
   letter-spacing: -0.005em; line-height: 1.2; }
-.lede { max-width: 300px; font-size: 12px; line-height: 1.7; color: var(--color-neutral); padding-bottom: 2px; }
-@media (max-width: 680px) { .head { grid-template-columns: 1fr; align-items:start; } .lede { max-width:none; } }
+.lede { grid-column: 1 / -1; max-width: 65ch; font-size: 12px; line-height: 1.7; color: var(--color-neutral); padding-bottom: 2px; }
+.lede:empty { display:none; }
+.theme-toggle { align-self:start; width:32px; height:32px; padding:0; border-radius:6px;
+  border:1px solid var(--color-rule-2); background:var(--color-paper-2); color:var(--color-ink);
+  font-size:16px; cursor:pointer; }
+.theme-toggle:hover { border-color:var(--color-accent); }
+.theme-toggle:focus-visible { outline:2px solid var(--color-accent); outline-offset:2px; }
 
 .scroller { overflow-x: auto; border: 1px solid var(--color-rule-2); border-radius: var(--radius-card); }
 /* CANVAS SIZE: set width/height here AND on svg.edges AND its viewBox — keep the three in sync */
-.canvas { position: relative; width: 1000px; height: 540px; background: var(--color-paper);
+.canvas { zoom: var(--diagram-zoom, 1); position: relative; width: 1000px; height: 540px; background: var(--color-paper);
   background-image:
     linear-gradient(var(--color-rule) 1px, transparent 1px),
     linear-gradient(90deg, var(--color-rule) 1px, transparent 1px);
@@ -178,6 +183,7 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
       <div class="kicker"><!-- KICKER: e.g. stack-diagram / author / 2026-08 --></div>
       <h1><!-- TITLE --></h1>
     </div>
+    <button type="button" class="theme-toggle" aria-label="Dark theme" aria-pressed="true" hidden>◐</button>
     <p class="lede"><!-- LEDE: 1-2 short sentences, or delete this <p> --></p>
   </header>
 
@@ -257,5 +263,71 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
   </div>
 
 </div>
+<!-- Update the CSP script hash whenever this inline script changes. -->
+<script>
+(() => {
+  if (window.stackDiagramCapture) return;
+
+  const root = document.documentElement;
+  const button = document.querySelector('.theme-toggle');
+  const key = 'stack-diagram:theme:' + location.pathname;
+  function setTheme(theme) {
+    root.dataset.theme = theme;
+    button.setAttribute('aria-pressed', String(theme === 'dark'));
+  }
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'light' || saved === 'dark') setTheme(saved);
+  } catch {
+    // Some browsers restrict storage for local files.
+  }
+  setTheme(root.dataset.theme);
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    setTheme(theme);
+    try {
+      localStorage.setItem(key, theme);
+    } catch {
+      // Switching themes still works without storage.
+    }
+  });
+
+  const page = document.querySelector('.page');
+  const scroller = document.querySelector('.scroller');
+  const canvas = document.querySelector('.canvas');
+  const bodyStyle = getComputedStyle(document.body);
+  let frame;
+  function fitDiagram() {
+    const width = canvas.offsetWidth;
+    const height = canvas.offsetHeight;
+    if (!width || !height) return;
+
+    const border = scroller.offsetWidth - scroller.clientWidth;
+    const availableWidth = document.body.clientWidth
+      - parseFloat(bodyStyle.paddingLeft) - parseFloat(bodyStyle.paddingRight) - border;
+    const surroundingHeight = page.getBoundingClientRect().height
+      - scroller.getBoundingClientRect().height
+      + border
+      + parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+    const availableHeight = root.clientHeight - surroundingHeight;
+    // Keep labels readable on small screens and let the scroller handle the overflow.
+    const zoom = Math.max(0.9, Math.min(1.65, availableWidth / width, availableHeight / height));
+    page.style.setProperty('--diagram-zoom', zoom);
+    page.style.setProperty('--diagram-width', Math.ceil(width * zoom + border) + 'px');
+  }
+  function scheduleFit() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fitDiagram);
+  }
+  window.addEventListener('resize', scheduleFit);
+  // Headers and legends can wrap as their width or fonts change.
+  const observer = new ResizeObserver(scheduleFit);
+  for (const element of page.children) {
+    if (element !== scroller) observer.observe(element);
+  }
+  fitDiagram();
+})();
+</script>
 </body>
 </html>

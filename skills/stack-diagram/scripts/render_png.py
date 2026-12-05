@@ -2,7 +2,7 @@
 """Render a diagram HTML to PNG with headless Chromium (Playwright).
 
 Usage:
-  python3 render_png.py IN.html OUT.png [--selector .canvas] [--scale 2] [--full-page] [--single]
+  python3 render_png.py IN.html OUT.png [--selector .canvas] [--scale 2] [--full-page] [--single | --theme light|dark]
 
 Default behavior:
   - captures BOTH themes: OUT.png (light) and OUT-dark.png (data-theme="dark")
@@ -11,6 +11,7 @@ Default behavior:
 --selector .canvas   screenshots just the diagram element (default)
 --full-page          screenshots the whole page instead
 --single             capture only the document as authored (no theme toggling)
+--theme light|dark   capture only the specified theme
 
 Setup if Playwright is missing:
   pip install playwright
@@ -35,6 +36,13 @@ def main():
         args.remove("--full-page"); full = True
     if "--single" in args:
         args.remove("--single"); single = True
+    theme = None
+    if "--theme" in args:
+        i = args.index("--theme")
+        if single or i + 1 == len(args) or args[i + 1] not in ("light", "dark"):
+            sys.exit("use --theme light or --theme dark instead of --single")
+        theme = args[i + 1]
+        del args[i:i + 2]
     if len(args) != 2:
         print(__doc__); sys.exit(1)
     src, out = pathlib.Path(args[0]).resolve(), pathlib.Path(args[1])
@@ -86,6 +94,7 @@ def main():
                 route.abort("blockedbyclient")
 
         page.route("**/*", local_requests_only)
+        page.add_init_script("window.stackDiagramCapture = true")
         page.goto(src.as_uri())
         # .scroller clips a canvas wider than the viewport
         width = page.evaluate("document.querySelector('.canvas')?.offsetWidth ?? 0")
@@ -93,7 +102,10 @@ def main():
             page.set_viewport_size({"width": width + 100, "height": 1000})
         page.wait_for_timeout(1000)  # let embedded fonts settle
         page.add_style_tag(content=SQUARE_CORNERS)
-        if single:
+        if theme:
+            page.evaluate("(theme) => { document.documentElement.dataset.theme = theme; }", theme)
+            shoot(page, out)
+        elif single:
             shoot(page, out)
         else:
             page.evaluate("document.documentElement.removeAttribute('data-theme')")

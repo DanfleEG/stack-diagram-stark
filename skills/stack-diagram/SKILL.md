@@ -84,7 +84,11 @@ Read `references/geometry.md` for the coordinate system, spacing constants, and 
 
 ## Step 4 — Build
 
-Copy `assets/template.html`, replace the sample GROUPS / EDGES / NODES / header sections with yours (the template's markup doubles as format documentation), then inline the assets. Set `lang` on `<html>` to the language of the diagram's labels (`en` by default; use `ja` for Japanese so browsers pick Japanese glyph variants). Two options the template already carries: a **dark variant** (set `data-theme="dark"` on `<html>`; tiles stay white so logos survive, group-label icons follow the Step 2 rule, and arrowheads and legend swatches follow the tokens automatically), and a "deploy to platform X" edge where X is a group, not a node — point the arrow at the most representative node *inside* the group and label the edge (`deploy`), which reads correctly.
+Copy `assets/template.html`, replace the sample GROUPS / EDGES / NODES / header sections with yours (the template's markup doubles as format documentation), then inline the assets. Set `lang` on `<html>` to the language of the diagram's labels (`en` by default; use `ja` for Japanese so browsers pick Japanese glyph variants). For a deploy edge to a group, point the arrow at the most representative node inside that group and label the edge `deploy`.
+
+The HTML defaults to dark (`data-theme="dark"` on `<html>`). The theme button switches between dark and light and remembers the choice for that file where local storage is available. To start a new diagram in light, set `data-theme="light"` in the draft. For an opened file with a saved choice, use the button to switch back to light.
+
+The responsive layout comes with the template. Keep the canvas and SVG dimensions in sync with the authored coordinates. The page scales the canvas proportionally to fit the available width and, when possible, the available height. Narrow screens can scroll inside the canvas frame to keep labels readable. Keep the embedded script intact so its Content Security Policy hash stays valid.
 
 ```bash
 python3 scripts/build.py my-diagram.html <icons-dir> out.html --fonts <skill>/assets/fonts
@@ -120,7 +124,7 @@ Fix and re-render until clean. This loop is cheap; shipping a diagram with overl
 ## Step 6 — Deliver
 
 - **HTML** (default): the built file itself. Self-contained, works offline.
-- **PNG**: always produced by screenshotting the built HTML with headless Chromium (`render_png.py`, `--scale 2` for crisp text) — never by drawing a separate image with matplotlib/PIL/standalone SVG rasterizers; the HTML is the single source of truth and the browser's text/SVG rendering is what makes it look right. By default the script emits BOTH themes (`out.png` light + `out-dark.png`) with square corners (radius is stripped for the screenshot only) — deliver both unless the user asked for one; `--single` captures the document as-authored. Target `.canvas` for just the diagram, `--full-page` for the whole page.
+- **PNG**: always produced by screenshotting the built HTML with headless Chromium (`render_png.py`, `--scale 2` for crisp text) — never by drawing a separate image with matplotlib/PIL/standalone SVG rasterizers; the HTML is the single source of truth and the browser's text/SVG rendering is what makes it look right. By default the script emits BOTH themes (`out.png` light + `out-dark.png`) with square corners (radius is stripped for the screenshot only) — deliver both unless the user asked for one; `--single` captures the authored theme. Use `--theme light` or `--theme dark` for a single PNG in a specific theme. Use `--scale 1` for native canvas dimensions in pixels, independent of the responsive zoom. Target `.canvas` for just the diagram, `--full-page` for the whole page.
 - **TSX**: convert per `references/tsx.md` (self-contained React component, no deps).
 
 If several formats are requested, build the HTML once and derive the rest from it.
