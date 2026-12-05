@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WdF6kxiMKYmEUJjZXwUnuU0pnp7UcSnQif1JQbE0gI8='; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqrIAuoEalYAUcEzlWoGVl797r1QqWRijn0xaFlVM/Q='; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title><!-- TITLE --></title>
 <style>
@@ -39,9 +39,7 @@
      group tints instead of punching an off-color rectangle through them */
   --color-veil: oklch(98.5% 0.004 250 / .78);
 }
-/* Dark variant: set data-theme="dark" on <html>. Tiles stay white — brand logos are drawn
-   for light grounds. Everything (arrowheads via context-stroke, legend via border-color)
-   follows the tokens, so toggling the attribute is all it takes. */
+/* The dark theme also sets the surface color for standard logo tiles. */
 [data-theme="dark"] {
   color-scheme: dark;
   --color-paper:   oklch(18% 0.012 255);
@@ -105,8 +103,8 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 
 /* group labels sit on the group's tint, not on a white tile: in the dark theme swap in the brand's own
    dark-theme logo (lt/dk pair), or give a mark with black parts a white plate */
 .g-label img.dk, .tile img.dk { display:none; }
-[data-theme="dark"] .g-label img.lt, [data-theme="dark"] .tile img.lt { display:none; }
-[data-theme="dark"] .g-label img.dk, [data-theme="dark"] .tile img.dk { display:block; }
+[data-theme="dark"] .g-label img.lt, [data-theme="dark"] .tile:not(.white) img.lt { display:none; }
+[data-theme="dark"] .g-label img.dk, [data-theme="dark"] .tile:not(.white) img.dk { display:block; }
 [data-theme="dark"] .g-label img.plate { background:#fff; border-radius:3px; padding:2px; width:18px; height:18px; }
 .group.ga { border:1.5px solid var(--color-g1); background: var(--color-g1-tint); }
 .group.ga-nested { border:1.5px dashed var(--color-g1-soft); }
@@ -138,8 +136,11 @@ h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 
 .tile { width:60px; height:60px; margin:0 auto; border-radius: var(--radius-tile);
   background:#fff; border:1px solid var(--color-rule-2); display:grid; place-items:center;
   box-shadow: 0 1px 2px oklch(24% 0.02 258 / 0.05); transition: border-color .15s cubic-bezier(0.16,1,0.3,1); }
+[data-theme="dark"] .tile:where(:not(.white, .dark, .bare)) {
+  background:var(--color-paper-2); border-color:var(--color-rule-2); }
 .node:hover .tile { border-color: var(--color-accent); }
 .tile img { width:34px; height:34px; object-fit:contain; }
+[data-theme="dark"] .tile:not(.white) img.mono:not(.dk) { filter:brightness(0) invert(.88); }
 .tile.wide img { width:44px; }                       /* wide-aspect logos */
 .tile.dark { background: var(--color-graphite); border-color: var(--color-graphite); }  /* white/light logos */
 .tile.bare { background:none; border:none; box-shadow:none; }
@@ -157,6 +158,18 @@ svg.edges { position:absolute; inset:0; width:1000px; height:540px; pointer-even
 .n  { stroke: var(--color-neutral); stroke-width:1.4; fill:none; }  /* internal */
 path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
 .dash { stroke-dasharray:4 5; }                                     /* dev / deploy */
+.edges .flow { display:none; }
+@media (prefers-reduced-motion: no-preference) {
+  .edges .flow { display:inline; fill:none; stroke:var(--color-neutral); stroke-width:2.8;
+    stroke-linecap:round; stroke-dasharray:11 110;
+    animation:edge-flow 4.8s linear infinite; }
+  .edges .flow.primary { stroke:var(--color-accent); stroke-width:3.8; --flow-opacity:.8; }
+}
+@keyframes edge-flow {
+  0% { stroke-dashoffset:11; opacity:0; }
+  15%, 70% { opacity:var(--flow-opacity, .55); }
+  85%, 100% { stroke-dashoffset:-100; opacity:0; }
+}
 .el { font-family: var(--font-mono); font-size:10.5px; fill: var(--color-neutral);
   paint-order: stroke; stroke: var(--color-paper); stroke-width:4px; stroke-linejoin:round; }  /* halo */
 .el.a { fill: var(--color-accent); }
@@ -226,9 +239,11 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
     </svg>
 
     <!-- NODES ============================================================= -->
-    <!-- node: left = centerX-66; tile classes: (default) | wide | dark | bare | bare res -->
+    <!-- node: left = centerX-66; tile classes: (default) | wide | white | dark | bare | bare res
+         white keeps a white backing for a brand; use img.mono only for a generic monochrome icon.
+         For an icon with a dark variant, pair img.lt with img.dk using its _dark asset. -->
     <div class="node" style="left:46px;top:120px">
-      <div class="tile"><img src="%%ICON_client%%" alt=""></div>
+      <div class="tile"><img class="mono" src="%%ICON_client%%" alt=""></div>
       <div class="name"><span>User</span></div><div class="role"><span>browser</span></div>
     </div>
     <div class="node" style="left:276px;top:120px">
@@ -240,7 +255,7 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
       <div class="name"><span>API</span></div><div class="role"><span>http server</span></div>
     </div>
     <div class="node" style="left:106px;top:350px">
-      <div class="tile"><img src="%%ICON_tool1%%" alt=""></div>
+      <div class="tile white"><img src="%%ICON_tool1%%" alt=""></div>
       <div class="name"><span>Tool One</span></div><div class="role"><span>build system</span></div>
     </div>
     <div class="node" style="left:288px;top:350px">
@@ -267,6 +282,17 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
 <script>
 (() => {
   if (window.stackDiagramCapture) return;
+
+  // Keep the original strokes and arrowheads under the animated highlights.
+  for (const edge of document.querySelectorAll('.edges path:is(.e, .n, .aws)[marker-end]:not(.dash)')) {
+    const flow = document.createElementNS(edge.namespaceURI, 'path');
+    flow.setAttribute('class', edge.classList.contains('e') ? 'flow primary' : 'flow');
+    flow.setAttribute('d', edge.getAttribute('d'));
+    flow.setAttribute('pathLength', '100');
+    const transform = edge.getAttribute('transform');
+    if (transform) flow.setAttribute('transform', transform);
+    edge.after(flow);
+  }
 
   const root = document.documentElement;
   const button = document.querySelector('.theme-toggle');

@@ -72,12 +72,12 @@ def main():
 
     def shoot(page, path):
         if full:
-            page.screenshot(path=str(path), full_page=True)
+            page.screenshot(path=str(path), full_page=True, animations="disabled")
         else:
             el = page.query_selector(sel)
             if not el:
                 sys.exit(f"selector {sel!r} not found in {src.name}")
-            el.screenshot(path=str(path))
+            el.screenshot(path=str(path), animations="disabled")
         print(f"rendered {path}")
 
     with sync_playwright() as p:
@@ -85,7 +85,7 @@ def main():
         b = p.chromium.launch(args=["--no-sandbox", "--font-render-hinting=none",
                                     "--disable-background-networking"])
         page = b.new_page(viewport={"width": 1200, "height": 1000}, device_scale_factor=scale,
-                          offline=True, service_workers="block")
+                          offline=True, service_workers="block", reduced_motion="reduce")
 
         def local_requests_only(route):
             if route.request.url.startswith(("file://", "data:")):

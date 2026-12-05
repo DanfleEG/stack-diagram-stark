@@ -321,7 +321,7 @@ def svgl_lookup(slug):
         for it in items if isinstance(items, list) else []:
             if norm(it.get("title", "")) in targets:
                 route = it.get("route")
-                if isinstance(route, dict):    # light/dark split: tiles are white -> light
+                if isinstance(route, dict):    # Save the light asset first, with the dark variant alongside.
                     light, dark = route.get("light"), route.get("dark")
                     return (light, dark) if light else (dark, None)
                 return route, None
