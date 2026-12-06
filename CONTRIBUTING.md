@@ -4,7 +4,7 @@ Thanks for helping. The repo holds:
 
 | Path                    | What                                                                   |
 | ----------------------- | ---------------------------------------------------------------------- |
-| `skills/stack-diagram/` | The skill: `SKILL.md`, the Python scripts, references, fonts, template |
+| `skills/stack-diagram-stark/` | The skill: `SKILL.md`, the Python scripts, references, fonts, template |
 | `docs/`                 | Images for the README                                                  |
 
 ## What a pull request can be
