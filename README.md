@@ -42,7 +42,7 @@ Ask your agent for an architecture diagram ("draw the architecture of my app: Ne
 
 ### Credits and license
 
-Based on [caru-ini/stack-diagram](https://github.com/caru-ini/stack-diagram) by caru-ini, MIT. This variant is not affiliated with or endorsed by the original author. Changes by **Danilo Estrella Guerra** ([LinkedIn](LINKEDIN_URL)). Released under the [MIT License](LICENSE). Bundled fonts are SIL OFL 1.1; logos belong to their owners (see the Spanish section below for sources).
+Based on [caru-ini/stack-diagram](https://github.com/caru-ini/stack-diagram) by caru-ini, MIT. This variant is not affiliated with or endorsed by the original author. Changes by [**Danilo Estrella Guerra**](https://www.linkedin.com/in/danilo-estrella-guerra-9b26a92a5/). Released under the [MIT License](LICENSE). Bundled fonts are SIL OFL 1.1; logos belong to their owners (see the Spanish section below for sources).
 
 ## Español
 
@@ -71,6 +71,10 @@ ln -s "$(pwd)/stack-diagram-stark/skills/stack-diagram-stark" ~/.agents/skills/s
 ```
 
 Requiere Python 3.9 o posterior. Para exportar PNG, instala Playwright con Chromium.
+
+### Créditos y licencia
+
+Basada en [caru-ini/stack-diagram](https://github.com/caru-ini/stack-diagram) de caru-ini (MIT). Esta variante no está afiliada ni respaldada por el autor original. Cambios de [**Danilo Estrella Guerra**](https://www.linkedin.com/in/danilo-estrella-guerra-9b26a92a5/). Licencia [MIT](LICENSE).
 
 ### Traer mejoras del original
 
