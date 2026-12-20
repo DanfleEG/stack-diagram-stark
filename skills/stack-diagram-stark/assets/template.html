@@ -160,10 +160,14 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
 .dash { stroke-dasharray:4 5; }                                     /* dev / deploy */
 .edges .flow { display:none; }
 @media (prefers-reduced-motion: no-preference) {
-  .edges .flow { display:inline; fill:none; stroke:var(--color-neutral); stroke-width:2.8;
+  /* Dim animated base lines and pull the pulse toward ink, so it contrasts in both themes. */
+  .edges path:is(.e, .n, .aws)[marker-end]:not(.dash) { stroke-opacity:.45; }
+  .edges .flow { display:inline; fill:none; stroke-width:2.8;
+    stroke:color-mix(in oklch, var(--color-neutral), var(--color-ink) 75%); --flow-opacity:.85;
     stroke-linecap:round; stroke-dasharray:11 110;
     animation:edge-flow 4.8s linear infinite; }
-  .edges .flow.primary { stroke:var(--color-accent); stroke-width:3.8; --flow-opacity:.8; }
+  .edges .flow.primary { stroke:color-mix(in oklch, var(--color-accent), var(--color-ink) 45%);
+    stroke-width:3.8; --flow-opacity:.95; }
 }
 @keyframes edge-flow {
   0% { stroke-dashoffset:11; opacity:0; }
