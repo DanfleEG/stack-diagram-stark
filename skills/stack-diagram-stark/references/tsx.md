@@ -37,5 +37,6 @@ export default function ArchDiagram() {
 - **Do not embed the woff2 fonts.** A component ships inside an app that has its own font pipeline. Use the fallback stacks (`ui-monospace...`, `system-ui...`) and note in a leading comment that loading "Geist" / "JetBrains Mono" restores the reference look.
 - Convert CSS classes to small local components or mapped style objects (`<Node cx={342} top={190} icon="tanstack" name="TanStack Start" role="frontend / ssr" dark? />`) — this keeps the file readable and makes the user's later edits easy, which is the point of asking for TSX.
 - The SVG edge overlay transfers as-is (JSX-ify attribute names: `stroke-width` → `strokeWidth`, `marker-end` → `markerEnd`, `paint-order` → `paintOrder`).
+- Keep the marker geometry and `data-from` / `data-to` / `data-via` attributes. Port the template’s `anchor` and `updateEdges` into a React layout effect scoped to the canvas ref. Use unique IDs per instance. Measure on mount and after layout or font changes using a `ResizeObserver` on the nodes and tiles, and disconnect it on cleanup. Fallback fonts can change the label height. Follow [geometry.md](geometry.md) for the side rules.
 - Hover states from the template (accent border on tile) become `onMouseEnter`/`Leave` state or are simply dropped — ask only if the user cares.
 - Deliver to the workspace as `<Name>Diagram.tsx`.

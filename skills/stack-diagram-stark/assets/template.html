@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fqrIAuoEalYAUcEzlWoGVl797r1QqWRijn0xaFlVM/Q='; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LEdTgq4kO0AguwcxqEdMTYKwHKj8IhhjjNOWiT+Nf9M='; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title><!-- TITLE --></title>
 <style>
@@ -224,17 +224,18 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
       <defs>
         <!-- context-stroke inherits the line's color, so theme switches (incl. dark)
              recolor arrowheads automatically. #open is for AWS diagrams -->
-        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
         </marker>
-        <marker id="open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M1 1 L9 5 L1 9" fill="none" stroke="context-stroke" stroke-width="1.5"/>
+        <marker id="open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M1 1 L9.25 5 L1 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linejoin="round"/>
         </marker>
       </defs>
-      <path class="e" d="M148 150 H306" marker-end="url(#ar)"/>
+      <!-- data-from/to use id:side. The d attribute is a static fallback. -->
+      <path class="e" data-from="client:right" data-to="app:left" d="M142 150 H312" marker-end="url(#ar)"/>
       <text class="el a" x="227" y="142" text-anchor="middle">HTTPS</text>
-      <path class="e" d="M376 150 H451" marker-end="url(#ar)"/>
-      <path class="n dash" d="M318 380 H208" marker-end="url(#ar)"/>
+      <path class="e" data-from="app:right" data-to="api:left" d="M372 150 H457" marker-end="url(#ar)"/>
+      <path class="n dash" data-from="tool2:left" data-to="tool1:right" d="M324 380 H202" marker-end="url(#ar)"/>
       <text class="el" x="263" y="372" text-anchor="middle">pre-commit</text>
     </svg>
 
@@ -242,23 +243,23 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
     <!-- node: left = centerX-66; tile classes: (default) | wide | white | dark | bare | bare res
          white keeps a white backing for a brand; use img.mono only for a generic monochrome icon.
          For an icon with a dark variant, pair img.lt with img.dk using its _dark asset. -->
-    <div class="node" style="left:46px;top:120px">
+    <div class="node" id="client" style="left:46px;top:120px">
       <div class="tile"><img class="mono" src="%%ICON_client%%" alt=""></div>
       <div class="name"><span>User</span></div><div class="role"><span>browser</span></div>
     </div>
-    <div class="node" style="left:276px;top:120px">
+    <div class="node" id="app" style="left:276px;top:120px">
       <div class="tile"><img src="%%ICON_app%%" alt=""></div>
       <div class="name"><span>App</span></div><div class="role"><span>frontend</span></div>
     </div>
-    <div class="node" style="left:421px;top:120px">
+    <div class="node" id="api" style="left:421px;top:120px">
       <div class="tile"><img src="%%ICON_api%%" alt=""></div>
       <div class="name"><span>API</span></div><div class="role"><span>http server</span></div>
     </div>
-    <div class="node" style="left:106px;top:350px">
+    <div class="node" id="tool1" style="left:106px;top:350px">
       <div class="tile white"><img src="%%ICON_tool1%%" alt=""></div>
       <div class="name"><span>Tool One</span></div><div class="role"><span>build system</span></div>
     </div>
-    <div class="node" style="left:288px;top:350px">
+    <div class="node" id="tool2" style="left:288px;top:350px">
       <div class="tile dark"><img src="%%ICON_tool2%%" alt=""></div>
       <div class="name"><span>Tool Two</span></div><div class="role"><span>git hooks</span></div>
     </div>
@@ -281,13 +282,49 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
 <!-- Update the CSP script hash whenever this inline script changes. -->
 <script>
 (() => {
+  // Map each rendered border box back through the SVG's zoom and viewport offset.
+  function anchor(spec, inverse) {
+    const [id, side] = spec.split(':');
+    const node = document.getElementById(id);
+    if (!node || !['left', 'right', 'top', 'bottom'].includes(side)) return null;
+    const box = side === 'bottom' ? node : node.querySelector(':scope > .tile') || node;
+    const rect = box.getBoundingClientRect();
+    const horizontal = side === 'left' || side === 'right';
+    const x = horizontal ? rect[side] : rect.left + rect.width / 2;
+    const y = horizontal ? rect.top + rect.height / 2 : rect[side];
+    const point = new DOMPoint(x, y).matrixTransform(inverse);
+    return { x: point.x, y: point.y, horizontal };
+  }
+
+  function updateEdges() {
+    for (const edge of document.querySelectorAll('.edges path[data-from][data-to]')) {
+      const inverse = edge.getScreenCTM().inverse();
+      const from = anchor(edge.dataset.from, inverse);
+      const to = anchor(edge.dataset.to, inverse);
+      if (!from || !to) {
+        console.warn('Invalid edge anchor', edge);
+        continue;
+      }
+      let via = edge.dataset.via || '';
+      if (!via && from.horizontal === to.horizontal) {
+        via = from.horizontal ? 'H' + (from.x + to.x) / 2 : 'V' + (from.y + to.y) / 2;
+      }
+      const end = to.horizontal ? `V${to.y} H${to.x}` : `H${to.x} V${to.y}`;
+      const d = `M${from.x} ${from.y} ${via} ${end}`;
+      edge.setAttribute('d', d);
+      const flow = edge.nextElementSibling;
+      if (flow?.classList.contains('flow')) flow.setAttribute('d', d);
+    }
+  }
+
+  document.fonts.ready.then(updateEdges);
   if (window.stackDiagramCapture) return;
 
   // Keep the original strokes and arrowheads under the animated highlights.
   for (const edge of document.querySelectorAll('.edges path:is(.e, .n, .aws)[marker-end]:not(.dash)')) {
     const flow = document.createElementNS(edge.namespaceURI, 'path');
     flow.setAttribute('class', edge.classList.contains('e') ? 'flow primary' : 'flow');
-    flow.setAttribute('d', edge.getAttribute('d'));
+    flow.setAttribute('d', edge.getAttribute('d') || '');
     flow.setAttribute('pathLength', '100');
     const transform = edge.getAttribute('transform');
     if (transform) flow.setAttribute('transform', transform);
@@ -341,6 +378,7 @@ path.aws { stroke: var(--color-ink); stroke-width:1.6; fill:none; }
     const zoom = Math.max(0.9, Math.min(1.65, availableWidth / width, availableHeight / height));
     page.style.setProperty('--diagram-zoom', zoom);
     page.style.setProperty('--diagram-width', Math.ceil(width * zoom + border) + 'px');
+    updateEdges();
   }
   function scheduleFit() {
     cancelAnimationFrame(frame);
